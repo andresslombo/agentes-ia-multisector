@@ -1,0 +1,155 @@
+{
+  "name": "Voz Clínica Santa Aurora (campaña de confirmación)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 17 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "bd413579-feb0-45e6-81e9-31db48bc2ce1",
+      "name": "Todos los días 5 p. m."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00c89ed6-eab6-49f7-87e9-3c408937c1af",
+              "name": "fecha",
+              "type": "string",
+              "value": "={{ $now.setZone('America/Bogota').plus({ days: 1 }).toFormat('yyyy-MM-dd') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "id": "fb80242d-3953-4662-865c-4875ccdb9694",
+      "name": "Fecha de mañana"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.API_URL }}/clinica/citas/por-confirmar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fecha",
+              "value": "={{ $json.fecha }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        440,
+        0
+      ],
+      "id": "3d115c06-3b0e-4cef-82c4-5af2593136bd",
+      "name": "Citas por confirmar",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.retellai.com/v2/create-phone-call",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.RETELL_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from_number: $env.RETELL_FROM_NUMBER, to_number: \"+57\" + $json.paciente.telefono, override_agent_id: $env.RETELL_AGENT_ID, retell_llm_dynamic_variables: { nombre: $json.paciente.nombre.split(\" \")[0], documento: $json.paciente.documento, cita_id: String($json.id), servicio: $json.servicio.nombre, profesional: $json.profesional.nombre, fecha: $json.fecha, hora: $json.hora } }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 20000
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        660,
+        0
+      ],
+      "id": "10864101-ea8f-47d8-81e0-f2d82ef94e2b",
+      "name": "Llamar con Retell"
+    }
+  ],
+  "connections": {
+    "Todos los días 5 p. m.": {
+      "main": [
+        [
+          {
+            "node": "Fecha de mañana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fecha de mañana": {
+      "main": [
+        [
+          {
+            "node": "Citas por confirmar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Citas por confirmar": {
+      "main": [
+        [
+          {
+            "node": "Llamar con Retell",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  },
+  "active": false,
+  "id": "6f37421f83374e96",
+  "tags": []
+}

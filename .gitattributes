@@ -1,0 +1,4 @@
+# Saltos de línea de Linux en todo el repositorio: los scripts corren dentro de
+# contenedores y un  al final de línea rompe /bin/sh.
+* text=auto eol=lf
+*.png binary

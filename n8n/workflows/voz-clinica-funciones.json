@@ -1,0 +1,610 @@
+{
+  "name": "Voz Clínica Santa Aurora (funciones de Retell)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voz/clinica",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "94af38c8-7956-48a9-861c-adf28cbbe498",
+      "name": "Webhook",
+      "webhookId": "322cdd81-a353-42ca-8aa0-26228c657c20"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { headers = {}, query = {}, body = {} } = $input.first().json;\nconst clave = headers['x-retell-secret'] ?? query.k ?? '';\nconst autorizado = Boolean($env.RETELL_SECRET) && clave === $env.RETELL_SECRET;\nreturn [{ json: { autorizado, nombre: body.name ?? '', args: body.args ?? {} } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "id": "5d3d03bc-93d7-4506-8cc8-91ba87299021",
+      "name": "Validar clave"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "49b87c26-8769-4191-8858-8a54ea68bf56",
+              "leftValue": "={{ $json.autorizado }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        440,
+        300
+      ],
+      "id": "f5a4b03a-dc3e-4716-843c-f644b5db4004",
+      "name": "¿Autorizado?"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8a78d47c-4cad-4ef3-867c-d2f4e39a6a9d",
+                    "leftValue": "={{ $json.nombre }}",
+                    "rightValue": "buscar_citas",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "buscar_citas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "c554f3f9-6145-4a15-8a95-faf7a82a71d9",
+                    "leftValue": "={{ $json.nombre }}",
+                    "rightValue": "consultar_disponibilidad",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_disponibilidad"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "242eb88b-b2ce-42a3-8b67-7266e1a3bc09",
+                    "leftValue": "={{ $json.nombre }}",
+                    "rightValue": "confirmar_cita",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "confirmar_cita"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "3eec5b55-f9c4-45e2-8337-72f0ac7cc330",
+                    "leftValue": "={{ $json.nombre }}",
+                    "rightValue": "cancelar_cita",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cancelar_cita"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e592393b-0833-4484-84f2-b976e1e71e84",
+                    "leftValue": "={{ $json.nombre }}",
+                    "rightValue": "reprogramar_cita",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reprogramar_cita"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "desconocida"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        200
+      ],
+      "id": "65e62ea3-3047-4f8c-8ccc-748182b2fe41",
+      "name": "Función"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($input.all().length > 1 ? $input.all().map((i) => i.json) : $input.first().json) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        300
+      ],
+      "id": "f40ee8fc-ab36-4eee-8022-8de289df6282",
+      "name": "Responder"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"No autorizado\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        660,
+        520
+      ],
+      "id": "4823c971-a03a-44ff-80a3-20a87addeb7b",
+      "name": "Rechazar"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"Función desconocida\"}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        760
+      ],
+      "id": "8f18ddf8-56d6-49b6-8fa4-71e449e0a9b4",
+      "name": "Función desconocida"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/citas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $json.args.documento }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        0
+      ],
+      "id": "f7b5bb97-24c4-484f-8bbd-91da11250aca",
+      "name": "API buscar_citas",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/disponibilidad",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "especialidad",
+              "value": "={{ $json.args.especialidad }}"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $json.args.fecha }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        140
+      ],
+      "id": "3d12e0ff-07fa-47b9-87fb-6bf518d7f014",
+      "name": "API consultar_disponibilidad",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.API_URL }}/clinica/citas/{{ $json.args.cita_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "accion",
+              "value": "confirmar"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        280
+      ],
+      "id": "0f7b17ea-0e77-4822-81a3-990483715ed2",
+      "name": "API confirmar_cita",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.API_URL }}/clinica/citas/{{ $json.args.cita_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "accion",
+              "value": "cancelar"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        420
+      ],
+      "id": "0f797885-6b5d-4bf5-8cf1-e66479c5b847",
+      "name": "API cancelar_cita",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.API_URL }}/clinica/citas/{{ $json.args.cita_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "accion",
+              "value": "reprogramar"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $json.args.fecha }}"
+            },
+            {
+              "name": "hora",
+              "value": "={{ $json.args.hora }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        880,
+        560
+      ],
+      "id": "de590406-295b-4395-8f26-28e50cfb5067",
+      "name": "API reprogramar_cita",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validar clave",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar clave": {
+      "main": [
+        [
+          {
+            "node": "¿Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "Función",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rechazar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Función": {
+      "main": [
+        [
+          {
+            "node": "API buscar_citas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "API consultar_disponibilidad",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "API confirmar_cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "API cancelar_cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "API reprogramar_cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Función desconocida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API buscar_citas": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API consultar_disponibilidad": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API confirmar_cita": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API cancelar_cita": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API reprogramar_cita": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "active": false,
+  "id": "7713a3da77974c7f",
+  "tags": []
+}

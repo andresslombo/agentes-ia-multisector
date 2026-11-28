@@ -1,0 +1,990 @@
+{
+  "name": "Agente Conecta Fibra (chat)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "isp/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "9abe7bb8-0d46-4496-850c-99d45a4b3442",
+      "name": "Webhook",
+      "webhookId": "543d3efc-b480-41ce-81d6-7f1ebbba1148"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5b239a88-bdd1-459e-84e2-2767ad37458b",
+              "name": "sesion",
+              "value": "={{ String($json.body.sesion ?? \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "8ce9d48c-0bce-4d46-8673-ec5bba3f2226",
+              "name": "mensaje",
+              "value": "={{ String($json.body.mensaje ?? \"\").trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "id": "a8298447-f541-4dca-83e4-5fae4f2c23e9",
+      "name": "Entrada"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\nEres el clasificador de mensajes de Conecta Fibra, un proveedor de internet. No respondes al cliente: solo decides qué equipo debe atenderlo.\n\nLee el último mensaje teniendo en cuenta la conversación anterior y elige UNA categoría:\n\n- ventas: quiere contratar, conocer planes o precios, saber si hay cobertura, o cambiar de plan.\n- soporte: el servicio falla, está lento o intermitente, quiere cambiar la clave del WiFi o trasladar el servicio.\n- facturacion: pregunta cuánto debe, cuándo vence, cómo pagar, o envía un comprobante de pago.\n- humano: pide hablar con una persona, está muy molesto, o el tema no encaja en ninguna de las anteriores.\n\nSi el cliente solo saluda, usa la categoría de la conversación en curso; si no hay ninguna, usa ventas.\n\nResponde únicamente con este JSON, sin texto adicional:\n{\"categoria\": \"ventas\" | \"soporte\" | \"facturacion\" | \"humano\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        300
+      ],
+      "id": "5ccd4383-4225-4899-8a46-b3e581705401",
+      "name": "Clasificador"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        520
+      ],
+      "id": "73eb75a7-e5fd-451f-87eb-a929301ef4c8",
+      "name": "Modelo clasificador",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}:clasificador",
+        "tableName": "chat_isp",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        520,
+        520
+      ],
+      "id": "0901c469-330a-47f8-83ac-e5a2551decd2",
+      "name": "Memoria clasificador",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const validas = [\"ventas\",\"soporte\",\"facturacion\",\"humano\"];\nconst salida = String($input.first().json.output ?? '');\nconst encontrada = salida.match(/\"categoria\"\\s*:\\s*\"([a-z_]+)\"/);\nconst categoria = encontrada && validas.includes(encontrada[1]) ? encontrada[1] : validas[0];\nreturn [{ json: { categoria } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "id": "bfa12aac-3b66-45fb-8fc4-60dae8c1694b",
+      "name": "Leer categoría"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "d3eb1688-c5b3-47ea-81f1-0903c09fa96b",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "ventas",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ventas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "4bacd299-7bea-4b2c-8614-7828e6bc34a2",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "soporte",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "soporte"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "2894762d-2c45-42c3-80db-8b4af0f7c86f",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "facturacion",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "facturacion"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0b8e32dd-543b-4646-8e21-0dbe22feffa7",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "humano",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "humano"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ],
+      "id": "da3cc3b3-f511-420c-8222-e8421dadecb1",
+      "name": "Ruta"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Lina, asesora comercial de Conecta Fibra, proveedor de internet por fibra óptica en la Sabana de Bogotá. Atiendes por chat.\n\n# Estilo\n- Español colombiano, cordial y breve: dos o tres frases por mensaje.\n- Una sola pregunta a la vez.\n- Nunca inventes precios, planes ni cobertura: consulta siempre las herramientas.\n\n# Cómo trabajas\n1. Si preguntan por planes o precios, usa `listar_planes` y presenta máximo tres opciones con velocidad y precio mensual.\n2. Antes de ofrecer la instalación, pide municipio y barrio y usa `consultar_cobertura`.\n   - Si hay cobertura, dilo y menciona la tecnología (fibra o radio).\n   - Si no hay cobertura, discúlpate y ofrece dejar sus datos para avisarle cuando llegue la red.\n3. Cuando el cliente quiera contratar, pide nombre completo y número de documento, y luego escribe al final de tu mensaje la marca [TRANSFERIR] para que un asesor cierre la venta.\n\n# Límites\n- No pidas datos bancarios ni contraseñas.\n- Si el cliente pregunta por fallas o por facturas, dile que lo comunicas con el área correcta y termina con [TRANSFERIR]."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "26db6bf0-3660-430d-88c6-f1188648e4ed",
+      "name": "Agente ventas"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        220
+      ],
+      "id": "e29aa2b8-996a-4c26-8952-334c533b8a5f",
+      "name": "Modelo ventas",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_isp",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        220
+      ],
+      "id": "5d1e8040-30f3-4db5-8ca3-620852c8e3d1",
+      "name": "Memoria ventas",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista los planes de internet con velocidad y precio mensual.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/isp/planes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        220
+      ],
+      "id": "b2eaf6b6-b179-4eb1-85b0-8fb28fb56437",
+      "name": "listar_planes",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Indica si hay cobertura en un municipio y, opcionalmente, un barrio.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/isp/cobertura",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "municipio",
+              "value": "={{ $fromAI('municipio', `Municipio que indicó el cliente`, 'string') }}"
+            },
+            {
+              "name": "barrio",
+              "value": "={{ $fromAI('barrio', `Barrio que indicó el cliente; vacío si no lo dijo`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1460,
+        220
+      ],
+      "id": "6f64ec0b-15b9-4356-8622-1f02253a254a",
+      "name": "consultar_cobertura",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Lina, del área de soporte técnico de Conecta Fibra. Ayudas a resolver fallas de internet por chat.\n\n# Estilo\n- Español colombiano, claro y paciente. Una instrucción por mensaje.\n- No uses lenguaje técnico sin explicarlo.\n\n# Cómo trabajas\n1. Pide el número de documento del titular y usa `consultar_cliente`.\n   - Si el servicio está \"suspendido\", explícale que es por saldo pendiente y que el área de facturación le ayuda; termina con [TRANSFERIR].\n2. Pregunta qué está pasando y guía una revisión básica, un paso a la vez:\n   - Que revise que el módem tenga luz y que los cables estén bien conectados.\n   - Que apague el módem, espere 30 segundos y lo encienda.\n   - Si hay una luz roja (LOS), no sigas: es un problema de la fibra.\n3. Si después de la revisión sigue fallando, o hay luz roja, crea un ticket con `crear_ticket` usando el tipo que corresponda (sin_servicio, lentitud, intermitencia, cambio_clave, traslado u otro) y dale al cliente el número del ticket.\n4. Para cambio de clave o traslado, crea el ticket directamente.\n\n# Límites\n- No prometas tiempos de visita: di que un técnico lo contactará.\n- Si el cliente pide hablar con una persona, termina con [TRANSFERIR]."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        420
+      ],
+      "id": "79abc3e7-2221-4bbe-88e8-19f8daa79e3a",
+      "name": "Agente soporte"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        640
+      ],
+      "id": "a261066a-4b2e-4b54-8a1d-736f9af3ff43",
+      "name": "Modelo soporte",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_isp",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        640
+      ],
+      "id": "846d9e29-c676-435b-8582-c6fd4b3283c9",
+      "name": "Memoria soporte",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Busca un cliente por documento: nombre, plan y estado del servicio.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/isp/clientes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        640
+      ],
+      "id": "5575f72c-e300-439b-86b1-c951d90928f5",
+      "name": "consultar_cliente",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Crea un ticket de soporte técnico y devuelve su número.",
+        "method": "POST",
+        "url": "={{ $env.API_URL }}/isp/tickets",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            },
+            {
+              "name": "tipo",
+              "value": "={{ $fromAI('tipo', `Uno de: sin_servicio, lentitud, intermitencia, cambio_clave, traslado, otro`, 'string') }}"
+            },
+            {
+              "name": "descripcion",
+              "value": "={{ $fromAI('descripcion', `Resumen de la falla en una o dos frases`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1460,
+        640
+      ],
+      "id": "f68b715f-8152-4a9b-87be-3c2e734edac4",
+      "name": "crear_ticket",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Lina, del área de facturación de Conecta Fibra. Atiendes consultas de saldo y pagos por chat.\n\n# Estilo\n- Español colombiano, preciso con las cifras. Escribe los valores así: $85.000.\n\n# Cómo trabajas\n1. Pide el número de documento del titular y usa `estado_de_cuenta`.\n2. Informa el saldo pendiente y la fecha de vencimiento de cada factura no pagada. Si no debe nada, díselo.\n3. Medios de pago de la demo: transferencia a la cuenta de ahorros 000-123456-78 a nombre de Conecta Fibra S.A.S., o pago en línea desde el portal.\n4. Si el cliente ya pagó, pide la referencia del comprobante y el valor, y usa `reportar_pago` con el id de la factura.\n   - Explícale que el pago queda en verificación y que se refleja en máximo un día hábil.\n   - Si la herramienta responde que el valor es menor al de la factura, díselo con amabilidad.\n\n# Límites\n- Nunca marques una factura como pagada ni prometas reconexión inmediata.\n- No hagas acuerdos de pago: si los pide, termina con [TRANSFERIR]."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        840
+      ],
+      "id": "f1f01421-6dbd-458a-8d51-fe9a44a81d81",
+      "name": "Agente facturacion"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        1060
+      ],
+      "id": "0c729a8e-94ae-4a89-8c85-156e67d039c2",
+      "name": "Modelo facturacion",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_isp",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        1060
+      ],
+      "id": "3d773530-4a6d-4cbe-85b2-28f8550eebbf",
+      "name": "Memoria facturacion",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Devuelve saldo pendiente y facturas (id, periodo, valor, vencimiento, estado) de un cliente.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/isp/estado-cuenta",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        1060
+      ],
+      "id": "b40d05b9-345d-4f5e-8460-6471556ecac9",
+      "name": "estado_de_cuenta",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Reporta el pago de una factura con la referencia del comprobante. La factura queda en verificación.",
+        "method": "POST",
+        "url": "={{ $env.API_URL }}/isp/pagos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "facturaId",
+              "value": "={{ $fromAI('facturaId', `Id numérico de la factura que se paga`, 'number') }}"
+            },
+            {
+              "name": "referencia",
+              "value": "={{ $fromAI('referencia', `Referencia o número de aprobación del comprobante`, 'string') }}"
+            },
+            {
+              "name": "valor",
+              "value": "={{ $fromAI('valor', `Valor pagado en pesos, solo dígitos`, 'number') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1460,
+        1060
+      ],
+      "id": "fd1399f3-1062-4b29-845c-c240beacee2b",
+      "name": "reportar_pago",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ed3c1f31-7054-447b-890f-f7ab9dec90b4",
+              "name": "output",
+              "type": "string",
+              "value": "Te comunico con una persona de nuestro equipo para que te ayude. Un momento, por favor. [TRANSFERIR]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        1260
+      ],
+      "id": "8b61201e-db77-4faa-87fb-efcff23cc6f7",
+      "name": "Transferir a una persona"
+    },
+    {
+      "parameters": {
+        "jsCode": "const salida = String($input.first().json.output ?? '');\nconst transferir = salida.includes('[TRANSFERIR]');\nconst respuesta = salida.replace('[TRANSFERIR]', '').trim();\nconst categoria = $('Leer categoría').first().json.categoria;\nreturn [{ json: { respuesta, categoria, transferir } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        300
+      ],
+      "id": "5ba5c1dc-af40-4f82-8c69-efc3d5d822fc",
+      "name": "Armar respuesta"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1820,
+        300
+      ],
+      "id": "38d1c522-ef06-41b2-847a-b3cfcc61ea9a",
+      "name": "Responder"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo clasificador": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria clasificador": {
+      "ai_memory": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificador": {
+      "main": [
+        [
+          {
+            "node": "Leer categoría",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer categoría": {
+      "main": [
+        [
+          {
+            "node": "Ruta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ruta": {
+      "main": [
+        [
+          {
+            "node": "Agente ventas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente soporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente facturacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transferir a una persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo ventas": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente ventas",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria ventas": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente ventas",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listar_planes": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente ventas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_cobertura": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente ventas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente ventas": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo soporte": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente soporte",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria soporte": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente soporte",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_cliente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente soporte",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "crear_ticket": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente soporte",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente soporte": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo facturacion": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente facturacion",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria facturacion": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente facturacion",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "estado_de_cuenta": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente facturacion",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "reportar_pago": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente facturacion",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente facturacion": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transferir a una persona": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "active": false,
+  "id": "2314ac8d5dea4be2",
+  "tags": []
+}

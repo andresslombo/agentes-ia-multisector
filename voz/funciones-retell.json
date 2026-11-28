@@ -1,0 +1,59 @@
+{
+  "_nota": "Funciones personalizadas para el agente de Retell. Todas apuntan a la misma URL de n8n; la cabecera x-retell-secret debe coincidir con RETELL_SECRET del .env.",
+  "url": "https://TU-N8N/webhook/voz/clinica",
+  "cabeceras": { "x-retell-secret": "EL-VALOR-DE-RETELL_SECRET" },
+  "funciones": [
+    {
+      "name": "buscar_citas",
+      "description": "Lista las citas activas de un paciente, con su id, servicio, fecha y hora.",
+      "parameters": {
+        "type": "object",
+        "properties": { "documento": { "type": "string", "description": "Documento del paciente, solo dígitos" } },
+        "required": ["documento"]
+      }
+    },
+    {
+      "name": "confirmar_cita",
+      "description": "Confirma la asistencia del paciente a su cita.",
+      "parameters": {
+        "type": "object",
+        "properties": { "cita_id": { "type": "string", "description": "Id de la cita" } },
+        "required": ["cita_id"]
+      }
+    },
+    {
+      "name": "cancelar_cita",
+      "description": "Cancela la cita cuando el paciente no la quiere.",
+      "parameters": {
+        "type": "object",
+        "properties": { "cita_id": { "type": "string", "description": "Id de la cita" } },
+        "required": ["cita_id"]
+      }
+    },
+    {
+      "name": "consultar_disponibilidad",
+      "description": "Horas libres de una especialidad en una fecha.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "especialidad": { "type": "string", "description": "Medicina general, Odontología, Pediatría o Dermatología" },
+          "fecha": { "type": "string", "description": "Fecha en formato AAAA-MM-DD" }
+        },
+        "required": ["especialidad", "fecha"]
+      }
+    },
+    {
+      "name": "reprogramar_cita",
+      "description": "Mueve la cita a una fecha y hora disponibles.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "cita_id": { "type": "string", "description": "Id de la cita" },
+          "fecha": { "type": "string", "description": "Nueva fecha AAAA-MM-DD" },
+          "hora": { "type": "string", "description": "Nueva hora HH:mm, devuelta como disponible" }
+        },
+        "required": ["cita_id", "fecha", "hora"]
+      }
+    }
+  ]
+}

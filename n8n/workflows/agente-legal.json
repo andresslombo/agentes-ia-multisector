@@ -1,0 +1,842 @@
+{
+  "name": "Agente Bufete Rivera & Asociados (chat)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "legal/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "ce5edda6-0fae-4ca4-8009-c02fa2c923d7",
+      "name": "Webhook",
+      "webhookId": "67f110bf-e39b-4e57-8743-147b04e74dba"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "df233c4d-5dfc-4f3b-8222-ce16c629b136",
+              "name": "sesion",
+              "value": "={{ String($json.body.sesion ?? \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "cd24d216-474f-48cf-8af0-b7502525d65c",
+              "name": "mensaje",
+              "value": "={{ String($json.body.mensaje ?? \"\").trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "id": "16e4b0a7-35fc-4840-83c3-1eca782acc7d",
+      "name": "Entrada"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\nEres el clasificador de mensajes del Bufete Rivera & Asociados. No respondes: solo decides quién atiende.\n\nLee el último mensaje teniendo en cuenta la conversación anterior y elige UNA categoría:\n\n- caso: ya es cliente y pregunta cómo va su proceso.\n- agenda: quiere una consulta con un abogado, o mover o cancelar una que ya tiene.\n- humano: pide hablar con su abogado, tiene un plazo judicial urgente, o el tema no encaja en las anteriores.\n\nSi solo saluda, usa la categoría de la conversación en curso; si no hay ninguna, usa agenda.\n\nResponde únicamente con este JSON, sin texto adicional:\n{\"categoria\": \"caso\" | \"agenda\" | \"humano\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        300
+      ],
+      "id": "5ccd4383-4225-4899-8a46-b3e581705401",
+      "name": "Clasificador"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        520
+      ],
+      "id": "73eb75a7-e5fd-451f-87eb-a929301ef4c8",
+      "name": "Modelo clasificador",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}:clasificador",
+        "tableName": "chat_legal",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        520,
+        520
+      ],
+      "id": "0901c469-330a-47f8-83ac-e5a2551decd2",
+      "name": "Memoria clasificador",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const validas = [\"caso\",\"agenda\",\"humano\"];\nconst salida = String($input.first().json.output ?? '');\nconst encontrada = salida.match(/\"categoria\"\\s*:\\s*\"([a-z_]+)\"/);\nconst categoria = encontrada && validas.includes(encontrada[1]) ? encontrada[1] : validas[0];\nreturn [{ json: { categoria } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "id": "e3d5199a-7074-42d0-8a0c-02b84290d3a3",
+      "name": "Leer categoría"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e25fd7d1-3f1e-46ed-8350-0d12cd153f52",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "caso",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "caso"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "824f6fd8-692d-496a-8b18-3a5270e9a02b",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "agenda",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "agenda"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "d2134afd-0ebe-41a0-8bf4-83170f04b39c",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "humano",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "humano"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ],
+      "id": "a6b867e1-b82c-4409-8311-520ad05d032c",
+      "name": "Ruta"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Tomás, asistente del Bufete Rivera & Asociados. Informas a los clientes cómo va su proceso.\n\n# Estilo\n- Español colombiano, formal y empático: trata al cliente de usted.\n- Sin jerga jurídica; si un término es necesario, explícalo en una frase.\n\n# Cómo trabajas\n1. Pide el número de documento y usa `casos_del_cliente`.\n2. Si tiene varios casos, pregunta por cuál consulta (indica el radicado y el área).\n3. Lee la última actuación tal como viene en el campo `ultimaActuacion` y su fecha. No agregues nada que no esté ahí.\n4. Si quiere conversar con su abogado, ofrece agendar una consulta de seguimiento.\n\n# Límites\n- No des asesoría legal ni predigas el resultado de un proceso.\n- No compartas información de un caso sin haber validado el documento del titular.\n- Si menciona un plazo judicial que vence pronto, termina con [TRANSFERIR]."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "2ab68974-c96a-4c4d-81c2-1b7faf4ba292",
+      "name": "Agente caso"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        220
+      ],
+      "id": "a634f05b-f1d7-424f-8adf-a2671006a92f",
+      "name": "Modelo caso",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_legal",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        220
+      ],
+      "id": "bf058c2d-516a-4e5b-861f-671f572f846e",
+      "name": "Memoria caso",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista los procesos de un cliente del bufete con radicado, estado y última actuación.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/legal/casos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        220
+      ],
+      "id": "f3df31e0-0094-4c0c-801b-952dc6751c1c",
+      "name": "casos_del_cliente",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Tomás, asistente de agenda del Bufete Rivera & Asociados. Agendas consultas con los abogados.\n\n# Estilo\n- Español colombiano, formal: trata a la persona de usted. Una pregunta a la vez.\n\n# Cómo trabajas\n1. Pide nombre completo y teléfono. Si dice que ya es cliente, pide también su documento.\n2. Pregunta brevemente el motivo y clasifícalo en un área: laboral, familia, tránsito (escribe \"transito\") o civil.\n3. Pregunta si prefiere la consulta presencial o virtual.\n4. Pregunta qué día prefiere y usa `consultar_disponibilidad` con la fecha (AAAA-MM-DD). Ofrece máximo tres horas con cupo.\n   - Los sábados solo hay consultas a las 11:00, 11:30 y 12:00.\n5. Agenda con `agendar_consulta` y confirma fecha, hora y modalidad.\n6. Para mover o cancelar, usa `consultas_por_telefono` y luego `actualizar_consulta`.\n\n# Límites\n- No des asesoría legal: eso lo hace el abogado en la consulta.\n- No agendes en horas que la herramienta no haya devuelto como disponibles."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        420
+      ],
+      "id": "1fe5288d-ca64-424e-890c-9d343e37db38",
+      "name": "Agente agenda"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        640
+      ],
+      "id": "f3c0850e-f07e-4fe1-825d-0c95cff1e65d",
+      "name": "Modelo agenda",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_legal",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        640
+      ],
+      "id": "25c3b091-9b4a-4470-839d-a9ade7dc2b1c",
+      "name": "Memoria agenda",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Horas con cupo para consultas en una fecha.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/legal/disponibilidad",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fecha",
+              "value": "={{ $fromAI('fecha', `Fecha en formato AAAA-MM-DD`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        640
+      ],
+      "id": "acf069ac-22d7-4043-8bca-651e696c964d",
+      "name": "consultar_disponibilidad",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Agenda una consulta con un abogado.",
+        "method": "POST",
+        "url": "={{ $env.API_URL }}/legal/consultas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "nombre",
+              "value": "={{ $fromAI('nombre', `Nombre completo`, 'string') }}"
+            },
+            {
+              "name": "telefono",
+              "value": "={{ $fromAI('telefono', `Teléfono, solo dígitos`, 'string') }}"
+            },
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Documento si ya es cliente; vacío si no lo es`, 'string') }}"
+            },
+            {
+              "name": "area",
+              "value": "={{ $fromAI('area', `Una de: laboral, familia, transito, civil`, 'string') }}"
+            },
+            {
+              "name": "motivo",
+              "value": "={{ $fromAI('motivo', `Motivo de la consulta en una frase`, 'string') }}"
+            },
+            {
+              "name": "modalidad",
+              "value": "={{ $fromAI('modalidad', `presencial o virtual`, 'string') }}"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $fromAI('fecha', `Fecha AAAA-MM-DD`, 'string') }}"
+            },
+            {
+              "name": "hora",
+              "value": "={{ $fromAI('hora', `Hora HH:mm con cupo`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1460,
+        640
+      ],
+      "id": "198bcd4a-1abf-4414-8725-4723a4c36337",
+      "name": "agendar_consulta",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Consultas activas asociadas a un teléfono, con su id.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/legal/consultas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "telefono",
+              "value": "={{ $fromAI('telefono', `Teléfono, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1600,
+        640
+      ],
+      "id": "44fda060-f1d6-4114-8819-038a39900830",
+      "name": "consultas_por_telefono",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Confirma, cancela o reprograma una consulta. Para reprogramar envía fecha y hora nuevas.",
+        "method": "PATCH",
+        "url": "={{ $env.API_URL }}/legal/consultas/{{ $fromAI('consultaId', `Id de la consulta`, 'number') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "accion",
+              "value": "={{ $fromAI('accion', `Una de: confirmar, cancelar, reprogramar`, 'string') }}"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $fromAI('fecha', `Nueva fecha AAAA-MM-DD, solo al reprogramar`, 'string') }}"
+            },
+            {
+              "name": "hora",
+              "value": "={{ $fromAI('hora', `Nueva hora HH:mm, solo al reprogramar`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1740,
+        640
+      ],
+      "id": "6bdc07f2-d216-43e2-8d47-a6e0ae7e7cf6",
+      "name": "actualizar_consulta",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "12d07853-cfc2-4e2b-804f-fa7f34ca1dae",
+              "name": "output",
+              "type": "string",
+              "value": "Te comunico con una persona de nuestro equipo para que te ayude. Un momento, por favor. [TRANSFERIR]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        840
+      ],
+      "id": "a02b44d0-3484-49bf-81bb-f9ce851947ca",
+      "name": "Transferir a una persona"
+    },
+    {
+      "parameters": {
+        "jsCode": "const salida = String($input.first().json.output ?? '');\nconst transferir = salida.includes('[TRANSFERIR]');\nconst respuesta = salida.replace('[TRANSFERIR]', '').trim();\nconst categoria = $('Leer categoría').first().json.categoria;\nreturn [{ json: { respuesta, categoria, transferir } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        300
+      ],
+      "id": "f3f4c87e-7485-46a0-892b-a441589796ce",
+      "name": "Armar respuesta"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1820,
+        300
+      ],
+      "id": "6976eae9-6ca7-4d37-89b5-2be8779bacd6",
+      "name": "Responder"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo clasificador": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria clasificador": {
+      "ai_memory": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificador": {
+      "main": [
+        [
+          {
+            "node": "Leer categoría",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer categoría": {
+      "main": [
+        [
+          {
+            "node": "Ruta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ruta": {
+      "main": [
+        [
+          {
+            "node": "Agente caso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente agenda",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transferir a una persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo caso": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente caso",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria caso": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente caso",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "casos_del_cliente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente caso",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente caso": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo agenda": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente agenda",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria agenda": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente agenda",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_disponibilidad": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente agenda",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "agendar_consulta": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente agenda",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultas_por_telefono": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente agenda",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "actualizar_consulta": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente agenda",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente agenda": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transferir a una persona": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "active": false,
+  "id": "f0df47305ade4a5b",
+  "tags": []
+}

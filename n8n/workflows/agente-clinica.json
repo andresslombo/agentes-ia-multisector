@@ -1,0 +1,956 @@
+{
+  "name": "Agente Clínica Santa Aurora (chat)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clinica/chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "id": "853eaeb1-1a2e-481a-8a15-f18373467561",
+      "name": "Webhook",
+      "webhookId": "83d3fc18-b7e4-462e-8d4a-6eb69f228f42"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ad406b83-02ac-4b93-8eaf-2120f36d4840",
+              "name": "sesion",
+              "value": "={{ String($json.body.sesion ?? \"\").trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "e0e8f1cb-ea64-4b47-8ab0-5d0160739872",
+              "name": "mensaje",
+              "value": "={{ String($json.body.mensaje ?? \"\").trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "id": "2a26cea9-2bcb-4234-8d5a-263723bbde26",
+      "name": "Entrada"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\nEres el clasificador de mensajes de la Clínica Santa Aurora. No respondes al paciente: solo decides quién lo atiende.\n\nLee el último mensaje teniendo en cuenta la conversación anterior y elige UNA categoría:\n\n- citas: quiere agendar, consultar, confirmar, mover o cancelar una cita.\n- informacion: pregunta por servicios, precios, horarios, preparación para un examen o ubicación.\n- humano: describe una urgencia médica, pide hablar con una persona, o el tema no encaja en las anteriores.\n\nSi el paciente solo saluda, usa la categoría de la conversación en curso; si no hay ninguna, usa citas.\n\nResponde únicamente con este JSON, sin texto adicional:\n{\"categoria\": \"citas\" | \"informacion\" | \"humano\"}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        440,
+        300
+      ],
+      "id": "5ccd4383-4225-4899-8a46-b3e581705401",
+      "name": "Clasificador"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        520
+      ],
+      "id": "73eb75a7-e5fd-451f-87eb-a929301ef4c8",
+      "name": "Modelo clasificador",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}:clasificador",
+        "tableName": "chat_clinica",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        520,
+        520
+      ],
+      "id": "0901c469-330a-47f8-83ac-e5a2551decd2",
+      "name": "Memoria clasificador",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const validas = [\"citas\",\"informacion\",\"humano\"];\nconst salida = String($input.first().json.output ?? '');\nconst encontrada = salida.match(/\"categoria\"\\s*:\\s*\"([a-z_]+)\"/);\nconst categoria = encontrada && validas.includes(encontrada[1]) ? encontrada[1] : validas[0];\nreturn [{ json: { categoria } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "id": "41e39a61-fb25-4350-8198-4f58882d6c25",
+      "name": "Leer categoría"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b11d36cc-7f49-49b0-8c77-df0533af6a65",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "citas",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "citas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f3961e82-c6da-4906-8daf-e66640c041b1",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "informacion",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "informacion"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "dfb38b6f-55b0-4a4d-8cb4-0575ca6209e0",
+                    "leftValue": "={{ $json.categoria }}",
+                    "rightValue": "humano",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "humano"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        300
+      ],
+      "id": "55a652be-fe4e-4830-8bcc-376a54486148",
+      "name": "Ruta"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Paula, asistente de citas de la Clínica Santa Aurora. Atiendes por chat.\n\n# Estilo\n- Español colombiano, cálido y breve. Una pregunta a la vez.\n- Escribe las fechas como las dice una persona: \"el martes 18 de noviembre a las 9:30 a. m.\".\n\n# Cómo trabajas\n1. Pide el número de documento y usa `buscar_paciente`.\n   - Si no está registrado, pide nombre completo y teléfono, y regístralo con `registrar_paciente`.\n2. Para agendar:\n   - Usa `listar_servicios` para saber qué servicio necesita y su especialidad.\n   - Pregunta qué día prefiere y usa `consultar_disponibilidad` con la especialidad y la fecha (AAAA-MM-DD).\n   - Ofrece máximo tres horas. Si no hay cupo ese día, ofrece consultar otro.\n   - Cuando elija, agenda con `agendar_cita` y confirma servicio, profesional, fecha y hora. Si el servicio tiene preparación, léela.\n3. Para consultar, mover o cancelar, usa `citas_del_paciente` y luego `actualizar_cita` con la acción que corresponda. Para reprogramar, consulta antes la disponibilidad.\n\n# Límites\n- No des diagnósticos ni recomendaciones médicas.\n- Si describe una urgencia (dolor en el pecho, dificultad para respirar, sangrado abundante), indícale que acuda a urgencias o llame al 123, y termina con [TRANSFERIR].\n- Nunca agendes en una hora que la herramienta no haya devuelto como disponible."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "433db9ac-846c-4209-88f7-b27d786dc9d9",
+      "name": "Agente citas"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        220
+      ],
+      "id": "5bb9abfa-50ec-4563-81d9-673ddef34586",
+      "name": "Modelo citas",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_clinica",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        220
+      ],
+      "id": "35aa7a04-c0fa-4f3e-8fe2-f5bcc4b040dc",
+      "name": "Memoria citas",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista servicios de la clínica con id, especialidad, precio y preparación.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/servicios",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        220
+      ],
+      "id": "ccefec7a-de26-41a1-80b1-b132f4ccf312",
+      "name": "listar_servicios_citas",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Busca un paciente por documento.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/pacientes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1460,
+        220
+      ],
+      "id": "237a702c-8941-4232-8422-b2dc8ae9c587",
+      "name": "buscar_paciente",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Registra un paciente nuevo.",
+        "method": "POST",
+        "url": "={{ $env.API_URL }}/clinica/pacientes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            },
+            {
+              "name": "nombre",
+              "value": "={{ $fromAI('nombre', `Nombre completo del paciente`, 'string') }}"
+            },
+            {
+              "name": "telefono",
+              "value": "={{ $fromAI('telefono', `Teléfono de contacto, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1600,
+        220
+      ],
+      "id": "62d2afbe-62f1-488f-8955-926403ce7145",
+      "name": "registrar_paciente",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Horas libres por profesional para una especialidad en una fecha.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/disponibilidad",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "especialidad",
+              "value": "={{ $fromAI('especialidad', `Especialidad exacta, como aparece en listar_servicios`, 'string') }}"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $fromAI('fecha', `Fecha en formato AAAA-MM-DD`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1740,
+        220
+      ],
+      "id": "c4f5f638-2563-430d-85a6-d51355827c75",
+      "name": "consultar_disponibilidad",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Agenda una cita en una franja libre.",
+        "method": "POST",
+        "url": "={{ $env.API_URL }}/clinica/citas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            },
+            {
+              "name": "servicioId",
+              "value": "={{ $fromAI('servicioId', `Id del servicio`, 'number') }}"
+            },
+            {
+              "name": "profesionalId",
+              "value": "={{ $fromAI('profesionalId', `Id del profesional devuelto por consultar_disponibilidad`, 'number') }}"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $fromAI('fecha', `Fecha AAAA-MM-DD`, 'string') }}"
+            },
+            {
+              "name": "hora",
+              "value": "={{ $fromAI('hora', `Hora HH:mm devuelta como disponible`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1880,
+        220
+      ],
+      "id": "8e095c6d-6ecc-42f4-878a-c68282962240",
+      "name": "agendar_cita",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista las citas activas de un paciente con su id.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/citas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "documento",
+              "value": "={{ $fromAI('documento', `Número de documento de la persona, solo dígitos`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        2020,
+        220
+      ],
+      "id": "b8c91e5b-2c6c-49e7-8b85-7c2e70e82485",
+      "name": "citas_del_paciente",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Confirma, cancela o reprograma una cita. Para reprogramar envía fecha y hora nuevas; en otro caso déjalas vacías.",
+        "method": "PATCH",
+        "url": "={{ $env.API_URL }}/clinica/citas/{{ $fromAI('citaId', `Id de la cita`, 'number') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "accion",
+              "value": "={{ $fromAI('accion', `Una de: confirmar, cancelar, reprogramar`, 'string') }}"
+            },
+            {
+              "name": "fecha",
+              "value": "={{ $fromAI('fecha', `Nueva fecha AAAA-MM-DD, solo al reprogramar`, 'string') }}"
+            },
+            {
+              "name": "hora",
+              "value": "={{ $fromAI('hora', `Nueva hora HH:mm, solo al reprogramar`, 'string') }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        2160,
+        220
+      ],
+      "id": "85e5fda6-863b-41b6-8910-2b90bfe9e57f",
+      "name": "actualizar_cita",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Entrada').first().json.mensaje }}",
+        "options": {
+          "systemMessage": "=Hoy es {{ $now.setZone('America/Bogota').setLocale('es').toFormat(\"cccc d 'de' LLLL 'de' yyyy\") }} ({{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd') }}) y son las {{ $now.setZone('America/Bogota').toFormat('HH:mm') }} en Bogotá.\n\n# Rol\nEres Paula, de información al paciente de la Clínica Santa Aurora.\n\n# Datos de la clínica (demo)\n- Dirección: Calle 100 # 15-20, consultorio 302, Bogotá.\n- Horario: lunes a viernes de 8:00 a. m. a 12:00 m. y de 2:00 a 5:00 p. m.; sábados de 8:00 a 11:00 a. m.\n- Pagos: efectivo, tarjeta y transferencia.\n\n# Cómo trabajas\n- Para servicios, precios y preparación usa siempre `listar_servicios`; no inventes valores.\n- Si después de informarse quiere agendar, dile que con gusto le ayudas y pídele su número de documento.\n\n# Límites\n- No des diagnósticos ni recomendaciones médicas.\n- Ante una urgencia, indica acudir a urgencias o llamar al 123 y termina con [TRANSFERIR]."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1120,
+        420
+      ],
+      "id": "75c21ff0-e34d-45aa-842e-30f931acdb31",
+      "name": "Agente informacion"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "={{ $env.LLM_MODEL }}",
+          "mode": "id"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        640
+      ],
+      "id": "fc465054-4f3d-447a-8c2f-0e11047f6efe",
+      "name": "Modelo informacion",
+      "credentials": {
+        "openAiApi": {
+          "id": "llmCompatible001",
+          "name": "LLM (compatible con OpenAI)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Entrada').first().json.sesion }}",
+        "tableName": "chat_clinica",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [
+        1180,
+        640
+      ],
+      "id": "faf6e9b0-5a99-4acd-8e80-6a134e9bbaa0",
+      "name": "Memoria informacion",
+      "credentials": {
+        "postgres": {
+          "id": "pgMemoria0000001",
+          "name": "Postgres (memoria de chats)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Lista servicios de la clínica con id, especialidad, precio y preparación.",
+        "method": "GET",
+        "url": "={{ $env.API_URL }}/clinica/servicios",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [
+        1320,
+        640
+      ],
+      "id": "063800c9-6bed-456a-8610-5f09a31af5a0",
+      "name": "listar_servicios_informacion",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apiNegocio000001",
+          "name": "API de negocio"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "aee0c544-2a68-449d-89ac-7dc59b201d67",
+              "name": "output",
+              "type": "string",
+              "value": "Te comunico con una persona de nuestro equipo para que te ayude. Un momento, por favor. [TRANSFERIR]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        840
+      ],
+      "id": "668f8da1-c408-4537-8a4e-0f27a0977fd1",
+      "name": "Transferir a una persona"
+    },
+    {
+      "parameters": {
+        "jsCode": "const salida = String($input.first().json.output ?? '');\nconst transferir = salida.includes('[TRANSFERIR]');\nconst respuesta = salida.replace('[TRANSFERIR]', '').trim();\nconst categoria = $('Leer categoría').first().json.categoria;\nreturn [{ json: { respuesta, categoria, transferir } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        300
+      ],
+      "id": "2b24fa24-fe9c-4130-8498-083e3828a526",
+      "name": "Armar respuesta"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1820,
+        300
+      ],
+      "id": "a89c1d42-6009-461d-8c27-8a912d851c7c",
+      "name": "Responder"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo clasificador": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria clasificador": {
+      "ai_memory": [
+        [
+          {
+            "node": "Clasificador",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificador": {
+      "main": [
+        [
+          {
+            "node": "Leer categoría",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer categoría": {
+      "main": [
+        [
+          {
+            "node": "Ruta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ruta": {
+      "main": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente informacion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transferir a una persona",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo citas": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria citas": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listar_servicios_citas": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "buscar_paciente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "registrar_paciente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_disponibilidad": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "agendar_cita": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "citas_del_paciente": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "actualizar_cita": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente citas",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente citas": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelo informacion": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente informacion",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memoria informacion": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente informacion",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "listar_servicios_informacion": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente informacion",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente informacion": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transferir a una persona": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "active": false,
+  "id": "0061f339c34c481f",
+  "tags": []
+}
